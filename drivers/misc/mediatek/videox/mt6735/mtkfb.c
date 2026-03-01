@@ -235,53 +235,97 @@ static int mtkfb_release(struct fb_info *info, int user)
  * palette if one is available. For now we support only 16bpp and thus store
  * the entry only to the pseudo palette.
  */
+// static int mtkfb_setcolreg(u_int regno, u_int red, u_int green,
+//                            u_int blue, u_int transp,
+//                            struct fb_info *info)
+// {
+//     int r = 0;
+//     unsigned bpp, m;
+
+//     NOT_REFERENCED(transp);
+
+//     MSG_FUNC_ENTER();
+
+//     bpp = info->var.bits_per_pixel;
+//     m = 1 << bpp;
+//     if (regno >= m)
+//     {
+//         r = -EINVAL;
+//         goto exit;
+//     }
+
+//     switch (bpp)
+//     {
+//     case 16:
+//         /* RGB 565 */
+//         ((u32 *)(info->pseudo_palette))[regno] =
+//             ((red & 0xF800) |
+//             ((green & 0xFC00) >> 5) |
+//             ((blue & 0xF800) >> 11));
+//         break;
+//     case 32:
+//         /* ARGB8888 */
+//         ((u32 *)(info->pseudo_palette))[regno] =
+//              (0xff000000)           |
+//             ((red   & 0xFF00) << 8) |
+//             ((green & 0xFF00)     ) |
+//             ((blue  & 0xFF00) >> 8);
+//         break;
+
+//     // TODO: RGB888, BGR888, ABGR8888
+
+//     default:
+//         ASSERT(0);
+//     }
+
+// exit:
+//     MSG_FUNC_LEAVE();
+//     return r;
+// }
+
+/*
+ * Code of skeletonfb.c 
+ */
+
 static int mtkfb_setcolreg(u_int regno, u_int red, u_int green,
-                           u_int blue, u_int transp,
-                           struct fb_info *info)
+			   u_int blue, u_int transp,
+			   struct fb_info *info)
 {
-    int r = 0;
-    unsigned bpp, m;
-
-    NOT_REFERENCED(transp);
-
-    MSG_FUNC_ENTER();
-
-    bpp = info->var.bits_per_pixel;
-    m = 1 << bpp;
-    if (regno >= m)
-    {
-        r = -EINVAL;
-        goto exit;
+    if (regno >= 256)
+       return -EINVAL;
+       
+    if (info->var.grayscale) {
+       red = green = blue = (red * 77 + green * 151 + blue * 28) >> 8;
     }
 
-    switch (bpp)
-    {
-    case 16:
-        /* RGB 565 */
-        ((u32 *)(info->pseudo_palette))[regno] =
-            ((red & 0xF800) |
-            ((green & 0xFC00) >> 5) |
-            ((blue & 0xF800) >> 11));
-        break;
-    case 32:
-        /* ARGB8888 */
-        ((u32 *)(info->pseudo_palette))[regno] =
-             (0xff000000)           |
-            ((red   & 0xFF00) << 8) |
-            ((green & 0xFF00)     ) |
-            ((blue  & 0xFF00) >> 8);
-        break;
+#define CNVT_TOHW(val,width) ((((val)<<(width))+0x7FFF-(val))>>16)
+    red = CNVT_TOHW(red, info->var.red.length);
+    green = CNVT_TOHW(green, info->var.green.length);
+    blue = CNVT_TOHW(blue, info->var.blue.length);
+    transp = CNVT_TOHW(transp, info->var.transp.length);
+#undef CNVT_TOHW
 
-    // TODO: RGB888, BGR888, ABGR8888
+    if (info->fix.visual == FB_VISUAL_TRUECOLOR ||
+	info->fix.visual == FB_VISUAL_DIRECTCOLOR) {
+	    u32 v;
 
-    default:
-        ASSERT(0);
+	    if (regno >= 16)
+		    return -EINVAL;
+
+	    v = (red << info->var.red.offset) |
+		    (green << info->var.green.offset) |
+		    (blue << info->var.blue.offset) |
+		    (transp << info->var.transp.offset);
+
+	    ((u32*)(info->pseudo_palette))[regno] = v;
     }
 
-exit:
-    MSG_FUNC_LEAVE();
-    return r;
+    return 0;
 }
+
+/*
+ * End of code skeletonfb.c 
+ */
 
 static void mtkfb_update_screen_impl(void)
 {
